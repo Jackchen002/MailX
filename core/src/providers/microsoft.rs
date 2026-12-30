@@ -13,9 +13,9 @@
 use crate::{
     accounts::types::TlsMode,
     auth::{
-        CheckedIdentity, IdentityEvidence, IdentityVerifier, MailEndpointPolicy, MailLoginPolicy,
-        MailProtocol, MailProtocolPolicy, MailRejection, OAuthError, OAuthProvider,
-        ProviderRegistration, RejectionKind, address_shaped,
+        CheckedIdentity, DeviceRegistration, IdentityEvidence, IdentityVerifier,
+        MailEndpointPolicy, MailLoginPolicy, MailProtocol, MailProtocolPolicy, MailRejection,
+        OAuthError, OAuthProvider, ProviderRegistration, RejectionKind, address_shaped,
     },
     net::{
         NetRoute,
@@ -98,6 +98,7 @@ pub(crate) struct MicrosoftLegacyProvider {
 }
 
 pub(crate) struct MicrosoftGraphProvider {
+    audience: Audience,
     registration: ProviderRegistration,
 }
 
@@ -203,6 +204,7 @@ impl MicrosoftLegacyProvider {
 impl MicrosoftGraphProvider {
     fn new(audience: Audience) -> Self {
         Self {
+            audience,
             registration: graph_registration(audience),
         }
     }
@@ -230,6 +232,17 @@ impl OAuthProvider for MicrosoftLegacyProvider {
 }
 
 impl OAuthProvider for MicrosoftGraphProvider {
+    fn device_registration(&self) -> Result<DeviceRegistration, OAuthError> {
+        let mut device = DeviceRegistration::new(self.registration.clone())?;
+        if self.audience == Audience::Personal {
+            device
+                .authorization
+                .set_path("/consumers/oauth2/v2.0/devicecode");
+            device.token.set_path("/consumers/oauth2/v2.0/token");
+        }
+        Ok(device)
+    }
+
     fn registration(&self) -> &ProviderRegistration {
         &self.registration
     }

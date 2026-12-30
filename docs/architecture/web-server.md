@@ -132,7 +132,7 @@ MIME 内容经过净化后，由 `bind_resources_with_prefix` 在服务端重写
 
 外部模式用已绑定身份的发行方发布发现信息，验证访问令牌的用途、签名或内省结果、精确主体、受众和时效。仅复用 Discovery 与 JWKS 缓存。每个请求重新检查授权。外部模式的事件流每十秒复查配置，不透明令牌同时重新内省，验证超时即断开。到期、撤销、停用工具或传输、变更主站与可信代理时会终止相应流。详见 [MCP 契约](../contracts/mcp.md#5-远程扩展边界)。
 
-Web 连接支持设备码的邮箱时使用 RFC 8628。在供应商官网完成设备授权后，服务端轮询并保存邮箱凭据。目前 Microsoft 个人邮箱预设支持这条路径。
+Web 连接支持设备码的邮箱时使用 RFC 8628。在供应商官网完成设备授权后，服务端轮询并保存邮箱凭据。目前 Microsoft 个人邮箱预设支持这条路径。 Personal Graph device grants use /consumers for both issuance and polling. Work Graph grants, browser sign-in and saved refresh policies retain /common.
 
 ## 实例开关与出站策略
 

@@ -519,11 +519,36 @@ impl ProviderRegistration {
     }
 }
 
+/// Device grant URLs are transient. The saved registration still governs refresh.
+pub(crate) struct DeviceRegistration {
+    pub provider: ProviderRegistration,
+    pub authorization: Url,
+    pub token: Url,
+}
+
+impl DeviceRegistration {
+    pub fn new(provider: ProviderRegistration) -> Result<Self, OAuthError> {
+        let authorization = provider
+            .device_authorization_endpoint
+            .clone()
+            .ok_or(OAuthError::UnsupportedProvider)?;
+        Ok(Self {
+            authorization,
+            token: provider.token_endpoint.clone(),
+            provider,
+        })
+    }
+}
+
 /// One reviewed OAuth provider entry. Several entries may share a client ID
 /// and differ in their endpoints, so an entry is identified by the id of its
 /// registration, never by the client ID. Implementations live in
 /// `crate::providers`; this module stays provider-neutral.
 pub(crate) trait OAuthProvider: Send + Sync {
+    fn device_registration(&self) -> Result<DeviceRegistration, OAuthError> {
+        DeviceRegistration::new(self.registration().clone())
+    }
+
     fn registration(&self) -> &ProviderRegistration;
     fn identity_verifier(&self) -> Arc<dyn IdentityVerifier>;
     /// Optionally recognizes a mail server rejection of a fresh bearer as an
@@ -1027,6 +1052,7 @@ pub(crate) struct DeviceAuthorizationPrompt {
 /// OAuth 2.0 Device Authorization Grant (RFC 8628) session for remote hosts
 /// that cannot receive browser `127.0.0.1` callbacks.
 pub(crate) struct DeviceCodeSession {
+    token_endpoint: Url,
     provider: ProviderRegistration,
     device_code: SecretValue,
     interval: Duration,
@@ -1035,20 +1061,23 @@ pub(crate) struct DeviceCodeSession {
 
 impl DeviceCodeSession {
     pub(crate) async fn begin(
-        provider: ProviderRegistration,
+        device: DeviceRegistration,
         route: &NetRoute,
     ) -> Result<(Self, DeviceAuthorizationPrompt), OAuthError> {
+        let provider = device.provider;
         provider.validate()?;
+        validate_registered_endpoint(&device.authorization)?;
+        validate_registered_endpoint(&device.token)?;
         if provider.requires_client_secret {
             return Err(OAuthError::UnsupportedProvider);
         }
-        let endpoint = provider
-            .device_authorization_endpoint
-            .as_ref()
-            .ok_or(OAuthError::UnsupportedProvider)?;
-        let grant =
-            transport::request_device_code(route, endpoint, &provider.client_id, &provider.scopes)
-                .await?;
+        let grant = transport::request_device_code(
+            route,
+            &device.authorization,
+            &provider.client_id,
+            &provider.scopes,
+        )
+        .await?;
         let verification_uri = validate_verification_url(&grant.verification_uri)?;
         let verification_uri_complete = grant
             .verification_uri_complete
@@ -1061,6 +1090,7 @@ impl DeviceCodeSession {
         Ok((
             Self {
                 provider,
+                token_endpoint: device.token,
                 device_code: grant.device_code,
                 interval: Duration::from_secs(interval_secs),
                 deadline,
@@ -1081,6 +1111,7 @@ impl DeviceCodeSession {
         verifier: &dyn IdentityVerifier,
         known_mailbox: Option<&str>,
     ) -> Result<SignedIn, OAuthError> {
+        let mut polls = 0;
         loop {
             let now = Instant::now();
             if now >= self.deadline {
@@ -1096,21 +1127,30 @@ impl DeviceCodeSession {
             if Instant::now() >= self.deadline {
                 return Err(OAuthError::ExpiredSession);
             }
+            polls += 1;
             match transport::poll_device_token(
                 route,
-                &self.provider.token_endpoint,
+                &self.token_endpoint,
                 &self.provider.client_id,
                 &self.device_code,
                 &self.provider.scopes,
             )
             .await?
             {
-                transport::DeviceTokenPoll::Pending => continue,
+                transport::DeviceTokenPoll::Pending => {
+                    if polls == 1 || polls % 12 == 0 {
+                        eprintln!(
+                            "oauth_device stage=poll result=authorization_pending polls={polls}"
+                        );
+                    }
+                }
                 transport::DeviceTokenPoll::SlowDown => {
+                    eprintln!("oauth_device stage=poll result=slow_down polls={polls}");
                     self.interval =
                         (self.interval + Duration::from_secs(5)).min(Duration::from_secs(30));
                 }
                 transport::DeviceTokenPoll::Granted(exchange) => {
+                    eprintln!("oauth_device stage=poll result=granted polls={polls}");
                     return finalize_exchange(
                         self.provider,
                         exchange,

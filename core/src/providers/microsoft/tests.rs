@@ -3,6 +3,28 @@ use crate::auth::id_token::fixture_token;
 use serde_json::json;
 use std::sync::Mutex;
 
+#[test]
+fn device_authority_is_scoped_to_the_personal_graph_grant() {
+    for (audience, tenant) in [
+        (Audience::Personal, "consumers"),
+        (Audience::Organization, "common"),
+    ] {
+        let provider = MicrosoftGraphProvider::new(audience);
+        let device = provider.device_registration().unwrap();
+        let base = format!("/{tenant}/oauth2/v2.0");
+        assert_eq!(device.authorization.path(), format!("{base}/devicecode"));
+        assert_eq!(device.token.path(), format!("{base}/token"));
+        assert_eq!(
+            device.provider.token_endpoint.path(),
+            "/common/oauth2/v2.0/token"
+        );
+        assert_eq!(
+            device.provider.device_authorization_endpoint,
+            provider.registration().device_authorization_endpoint
+        );
+    }
+}
+
 const TENANT: &str = "11111111-2222-3333-4444-555555555555";
 const OBJECT: &str = "AAAAAAAA-bbbb-cccc-dddd-eeeeeeeeeeee";
 

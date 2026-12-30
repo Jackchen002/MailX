@@ -1977,9 +1977,10 @@ async fn device_code_flow_handles_pending_slow_down_and_completes_without_nonce(
         seen
     });
 
-    let (session, prompt) = DeviceCodeSession::begin(reg, &NetRoute::default())
-        .await
-        .unwrap();
+    let (session, prompt) =
+        DeviceCodeSession::begin(DeviceRegistration::new(reg).unwrap(), &NetRoute::default())
+            .await
+            .unwrap();
     assert_eq!(prompt.user_code, "ABCD-1234");
     assert_eq!(
         prompt.verification_uri,
@@ -2016,6 +2017,7 @@ async fn device_code_flow_handles_pending_slow_down_and_completes_without_nonce(
 async fn device_code_flow_maps_access_denied_and_expired_token() {
     for (err_code, expected) in [
         ("access_denied", OAuthError::AuthorizationDenied),
+        ("authorization_declined", OAuthError::AuthorizationDenied),
         ("expired_token", OAuthError::ExpiredSession),
     ] {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -2051,9 +2053,10 @@ async fn device_code_flow_maps_access_denied_and_expired_token() {
             }
         });
 
-        let (session, _) = DeviceCodeSession::begin(reg, &NetRoute::default())
-            .await
-            .unwrap();
+        let (session, _) =
+            DeviceCodeSession::begin(DeviceRegistration::new(reg).unwrap(), &NetRoute::default())
+                .await
+                .unwrap();
         let err = session
             .poll_complete(
                 &NetRoute::default(),
@@ -2354,9 +2357,12 @@ async fn google_scope_echo_and_device_flow_rejection_for_confidential_clients() 
     device_reg.device_authorization_endpoint =
         Some(Url::parse(&format!("http://127.0.0.1:{port}/device")).unwrap());
     assert_eq!(
-        DeviceCodeSession::begin(device_reg, &NetRoute::default())
-            .await
-            .err(),
+        DeviceCodeSession::begin(
+            DeviceRegistration::new(device_reg).unwrap(),
+            &NetRoute::default()
+        )
+        .await
+        .err(),
         Some(OAuthError::UnsupportedProvider)
     );
 }
@@ -2445,4 +2451,17 @@ async fn mobile_custom_scheme_session_completes_and_enforces_exact_target() {
         OAuthSession::begin_mobile(no_mobile, None).err(),
         Some(OAuthError::UnsupportedProvider)
     );
+}
+
+#[test]
+fn device_diagnostics_only_report_known_error_codes() {
+    assert_eq!(
+        transport::device_error_label(Some("invalid_request")),
+        "invalid_request"
+    );
+    assert_eq!(
+        transport::device_error_label(Some("untrusted detail")),
+        "other"
+    );
+    assert_eq!(transport::device_error_label(None), "other");
 }

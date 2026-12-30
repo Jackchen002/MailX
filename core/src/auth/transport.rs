@@ -232,6 +232,24 @@ pub(super) async fn request_device_code(
     })
 }
 
+// Never log untrusted provider text, including extension error strings.
+pub(super) fn device_error_label(code: Option<&str>) -> &str {
+    match code {
+        Some(
+            value @ ("access_denied"
+            | "authorization_declined"
+            | "expired_token"
+            | "bad_verification_code"
+            | "invalid_request"
+            | "invalid_grant"
+            | "invalid_client"
+            | "invalid_scope"
+            | "unauthorized_client"),
+        ) => value,
+        _ => "other",
+    }
+}
+
 pub(super) async fn poll_device_token(
     route: &NetRoute,
     endpoint: &Url,
@@ -250,10 +268,17 @@ pub(super) async fn poll_device_token(
     if !status.is_success() {
         let json: serde_json::Value =
             serde_json::from_slice(&bytes).map_err(|_| OAuthError::InvalidResponse)?;
-        match json.get("error").and_then(|v| v.as_str()) {
+        let code = json.get("error").and_then(|v| v.as_str());
+        if !matches!(code, Some("authorization_pending" | "slow_down")) {
+            let error = device_error_label(code);
+            eprintln!("oauth_device stage=poll status={status} error={error}");
+        }
+        match code {
             Some("authorization_pending") => return Ok(DeviceTokenPoll::Pending),
             Some("slow_down") => return Ok(DeviceTokenPoll::SlowDown),
-            Some("access_denied") => return Err(OAuthError::AuthorizationDenied),
+            Some("access_denied" | "authorization_declined") => {
+                return Err(OAuthError::AuthorizationDenied);
+            }
             Some("expired_token") => return Err(OAuthError::ExpiredSession),
             _ => {
                 let error: oauth2::StandardErrorResponse<oauth2::basic::BasicErrorResponseType> =

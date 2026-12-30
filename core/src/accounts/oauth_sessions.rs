@@ -240,7 +240,7 @@ impl SessionCoordinator {
     /// A new account via RFC 8628 device authorization flow (remote Web host).
     pub(crate) async fn begin_device(
         &self,
-        registration: ProviderRegistration,
+        registration: crate::auth::DeviceRegistration,
         verifier: Arc<dyn IdentityVerifier>,
         route: NetRoute,
         route_input: RouteInput,
@@ -257,14 +257,14 @@ impl SessionCoordinator {
     /// An existing account via RFC 8628 device authorization flow (remote Web host).
     pub(crate) async fn begin_reauthorization_device(
         &self,
-        registration: ProviderRegistration,
+        registration: crate::auth::DeviceRegistration,
         verifier: Arc<dyn IdentityVerifier>,
         route: NetRoute,
         request: CreateAccountRequest,
         account_id: String,
         expected_revision: u32,
     ) -> Result<OAuthDeviceStart, OAuthError> {
-        let mailbox = self.prepare_reauthorization_mailbox(&registration, request)?;
+        let mailbox = self.prepare_reauthorization_mailbox(&registration.provider, request)?;
         self.begin_target_device(
             registration,
             verifier,
@@ -498,14 +498,20 @@ impl SessionCoordinator {
     }
     async fn begin_target_device(
         &self,
-        registration: ProviderRegistration,
+        registration: crate::auth::DeviceRegistration,
         verifier: Arc<dyn IdentityVerifier>,
         route: NetRoute,
         kind: Kind,
         known_mailbox: Option<String>,
     ) -> Result<OAuthDeviceStart, OAuthError> {
         let permit = self.reserve_slot()?;
-        let (device_session, prompt) = DeviceCodeSession::begin(registration, &route).await?;
+        let (device_session, prompt) = DeviceCodeSession::begin(registration, &route)
+            .await
+            .inspect_err(|err| eprintln!("oauth_device stage=begin error={err:?}"))?;
+        eprintln!(
+            "oauth_device stage=issued expires_in={}",
+            prompt.expires_in_secs
+        );
         let session_id = uuid::Uuid::new_v4().to_string();
         let route = Arc::new(route);
         let task_route = route.clone();
@@ -518,6 +524,7 @@ impl SessionCoordinator {
                     known_mailbox.as_deref(),
                 )
                 .await
+                .inspect_err(|err| eprintln!("oauth_device stage=complete error={err:?}"))
         });
         self.register_entry(
             session_id.clone(),

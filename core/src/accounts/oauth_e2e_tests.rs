@@ -1476,7 +1476,7 @@ async fn session_coordinator_device_poll_preserves_pending_session_until_granted
     let coordinator = oauth_sessions::SessionCoordinator::default();
     let start = coordinator
         .begin_device(
-            registration,
+            crate::auth::DeviceRegistration::new(registration).unwrap(),
             Arc::new(FixtureIdentity::new(port)),
             NetRoute::default(),
             crate::accounts::types::RouteInput::Direct,

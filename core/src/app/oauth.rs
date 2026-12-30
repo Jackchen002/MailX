@@ -351,7 +351,7 @@ impl MailxCore {
                 return Err(AppError::new(ErrorCode::Unsupported));
             }
             let provider = crate::providers::oauth::lookup(&input.provider_id).map_err(error)?;
-            let registration = provider.registration().clone();
+            let registration = provider.device_registration().map_err(error)?;
             let verifier = provider.identity_verifier();
             let default_route = if matches!(input.route, crate::RouteInput::Inherit) {
                 self.resolve_default_net_route(false)?
@@ -403,7 +403,7 @@ impl MailxCore {
             let provider =
                 crate::providers::oauth::lookup_registration(&input.provider_id, registration_id)
                     .map_err(error)?;
-            let registration = provider.registration().clone();
+            let registration = provider.device_registration().map_err(error)?;
             let verifier = provider.identity_verifier();
             let start = self
                 .oauth_sessions
