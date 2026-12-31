@@ -19,13 +19,37 @@ pub(super) async fn list(State(state): State<Arc<AppState>>, headers: HeaderMap)
         Err(e) => return *e,
     };
     match state
-        .run_auth(move |auth| auth.active_sessions(&session))
+        .run_auth(move |auth| {
+            Ok((
+                auth.active_sessions(&session)?,
+                auth.trusted_browsers(&session)?,
+            ))
+        })
         .await
     {
-        Ok(items) => api_ok(json!({
+        Ok((items, browsers)) => api_ok(json!({
+            "trustedBrowsers": browsers,
             "sessions": items,
             "serverTime": chrono::Utc::now().timestamp(),
         })),
+        Err(e) => auth_err_response(e),
+    }
+}
+
+pub(super) async fn forget_browser(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+) -> Response {
+    let session = match require_authenticated_session_only(&state, &Method::POST, &headers).await {
+        Ok(s) => s,
+        Err(e) => return *e,
+    };
+    match state
+        .run_auth(move |auth| auth.forget_browser(&session, &id))
+        .await
+    {
+        Ok(()) => api_ok(json!({"forgotten": true})),
         Err(e) => auth_err_response(e),
     }
 }

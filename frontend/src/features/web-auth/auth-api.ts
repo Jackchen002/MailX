@@ -621,8 +621,22 @@ export interface BrowserSession extends BrowserSource {
   expiresAt: number
 }
 
+export interface TrustedBrowser {
+  id: string
+  browser: string
+  os: string
+  current: boolean
+  lastLogin: number
+}
+
+export function forgetBrowser(id: string, signal: AbortSignal) {
+  return authRequest<{ forgotten: boolean }>('/api/v1/auth/trusted-browsers/' + encodeURIComponent(id) + '/forget', {
+    method: 'POST', signal,
+  }, data => data?.forgotten === true)
+}
+
 export function listSessions(signal: AbortSignal) {
-  return authRequest<{ sessions: BrowserSession[]; serverTime: number }>('/api/v1/auth/sessions', { cache: 'no-store', signal })
+  return authRequest<{ sessions: BrowserSession[]; trustedBrowsers: TrustedBrowser[]; serverTime: number }>('/api/v1/auth/sessions', { cache: 'no-store', signal })
 }
 
 export function renameSession(id: string, label: string, signal: AbortSignal) {

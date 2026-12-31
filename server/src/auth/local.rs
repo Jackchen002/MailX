@@ -140,6 +140,8 @@ impl AuthStore {
             [now],
         )
         .map_err(database_error)?;
+        tx.execute("DELETE FROM web_browser_trust", [])
+            .map_err(database_error)?;
         super::record_audit_tx(tx, action, "{}")?;
         let created = Self::issue_session_at(tx, &session.login_method, now, session.expires_at)?;
         tx.execute("UPDATE web_session_details SET session_hash=?1, public_id=?2, claim_id=NULL,claim_until=NULL,claim_through=NULL WHERE session_hash=?3",

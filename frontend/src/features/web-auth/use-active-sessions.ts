@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
-import { listSessions, type BrowserSession } from './auth-api'
+import { listSessions, type BrowserSession, type TrustedBrowser } from './auth-api'
 
 export function useActiveSessions(generation: number, revision: number) {
   // Server deadlines must also work when the browser wall clock is ahead.
   const serverOffset = useRef(0)
   const [now, setNow] = useState(0)
-  const [snapshot, setSnapshot] = useState<{ generation: number; sessions: BrowserSession[] }>()
+  const [snapshot, setSnapshot] = useState<{ generation: number; sessions: BrowserSession[]; browsers: TrustedBrowser[] }>()
   const sessions = snapshot?.generation === generation ? snapshot.sessions : []
   const items = sessions.filter(item => item.current || item.expiresAt * 1000 > now)
   const [failedGeneration, setFailedGeneration] = useState<number>()
@@ -18,7 +18,7 @@ export function useActiveSessions(generation: number, revision: number) {
       if (signal.aborted) return
       serverOffset.current = result.serverTime * 1000 - performance.now()
       setNow(result.serverTime * 1000)
-      setSnapshot({ generation, sessions: result.sessions })
+      setSnapshot({ generation, sessions: result.sessions, browsers: result.trustedBrowsers })
       setFailedGeneration(undefined)
     }).catch(() => { if (!signal.aborted) setFailedGeneration(generation) })
     const visible = () => {
@@ -47,5 +47,6 @@ export function useActiveSessions(generation: number, revision: number) {
     return () => window.clearTimeout(timer)
   }, [nextExpiry, now])
   const others = items.filter(item => !item.current).length
-  return { now, items, others, error: failedGeneration === generation }
+  const browsers = snapshot?.generation === generation ? snapshot.browsers ?? [] : []
+  return { now, items, browsers, others, error: failedGeneration === generation }
 }

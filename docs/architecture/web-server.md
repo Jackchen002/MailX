@@ -32,7 +32,7 @@ MailX Server 为个人单用户工作台提供自托管服务。主人可使用�
 
 登录时精确匹配已绑定的 `issuer` 和 `subject`。登录页在主站提供相应按钮，本地密码始终可用。更换或解除绑定会撤销原 OIDC 会话并清理进行中的授权事务。
 
-主站用 `HttpOnly`、`SameSite=Lax` 的 Cookie 标识认证库中的可撤销会话，HTTP 和 HTTPS 会话分别使用独立的 Cookie 名称。HTTPS 启用 `Secure`，同一主机试用 HTTPS 时仍可通过原 HTTP 页面撤销。初始化、OIDC 登录和普通本地登录的会话有效期为 12 小时。本地登录时勾选「在此浏览器保持登录 30 天」（默认不勾选）才签发 30 天会话。到期时间在签发时固定，访问不会续期，服务重启后有效会话仍可用。核心就绪后，业务请求可访问同一工作台。浏览器 Web 登录、邮箱供应商授权与远程 MCP 授权各自使用独立凭据。
+主站用 `HttpOnly`、`SameSite=Lax` 的 Cookie 标识认证库中的可撤销会话，HTTP 和 HTTPS 会话分别使用独立的 Cookie 名称。HTTPS 启用 `Secure`，同一主机试用 HTTPS 时仍可通过原 HTTP 页面撤销。初始化、普通 OIDC 登录和普通本地登录的会话有效期为 12 小时。HTTPS 纯 SSO 在验证绑定成功后轮换独立的 `__Host-mailx_browser` Cookie（Secure、HttpOnly、SameSite=Lax）。认证库的 `web_browser_trust` 只保存令牌摘要、公开 ID、关联会话摘要、浏览器与系统类别、上次登录时间。90 天内命中时签发固定 30 天会话。登录请求 `private=true` 绑定到本次 OIDC 事务，成功后清除信任，仅签发 12 小时会话。识别令牌不能用来登录。本地登录时勾选「在此浏览器保持登录 30 天」（默认不勾选）才签发 30 天会话。到期时间在签发时固定，访问不会续期，服务重启后有效会话仍可用。核心就绪后，业务请求可访问同一工作台。浏览器 Web 登录、邮箱供应商授权与远程 MCP 授权各自使用独立凭据。
 
 ### 服务端设置
 
@@ -43,6 +43,8 @@ MailX Server 为个人单用户工作台提供自托管服务。主人可使用�
 ### 本地认证与会话接口
 
 `GET /api/v1/auth/session` 在登录后返回 `owner`（邮箱、显示名和 TOTP 状态）、`instanceId`、`loginMethod`（`local` 或 `oidc`）、`expiresAt`（Unix 秒）和 `csrfToken`。匿名请求的这些字段为 `null`。浏览器按实例标识保存引导进度。下列 POST 均校验请求来源，登录后的安全操作还要求有效会话和匹配的 `X-CSRF-Token`。两种登录方式共用本地凭据复验。
+
+`GET /api/v1/auth/sessions` 的 `trustedBrowsers` 返回未过期的浏览器信任记录。经会话和 CSRF 校验的 `POST /api/v1/auth/trusted-browsers/{id}/forget` 按公开 ID 删除信任，不改变当前会话期限。退出其他会话时一并撤销对应信任。更换绑定、重置账号或修改登录因素会清除信任。
 
 `MAILX_OIDC_ONLY` 默认为 `false`。启用时启动要求已有主人和已验证的 OIDC 绑定，并清理本地登录会话。会话响应的 `oidcOnly` 表示实例策略，`oidcEnabled` 表示当前地址能否发起统一登录。纯 SSO 模式下 `POST /api/v1/auth/local/login` 返回 403（`local_login_disabled`），本地凭据复验及远程 MCP 授权方式保持不变。
 

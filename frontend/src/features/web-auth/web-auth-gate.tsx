@@ -44,6 +44,7 @@ export function WebAuthGate({
     session, sessionGeneration, refresh, updateSession, notifyOtherTabs, onLoggedOut, readError,
     setupCodes, setSetupCodes, recoveryCodesInvalidation,
   } = useWebSession(onSessionExpired)
+  const [privateLogin, setPrivateLogin] = useState(false)
   const [confirmLogin, setConfirmLogin] = useState(isAccessConfirmation)
   const [error, setAuthError] = useState<AuthErrorKey | null>(() => {
     const code = new URLSearchParams(window.location.search).get('auth_error')
@@ -210,6 +211,12 @@ export function WebAuthGate({
                 <div className="h-px flex-1 bg-border" />
               </div>
             )}
+            {oidcOnly && window.location.protocol === 'https:' && (
+              <label className="-my-3 flex cursor-pointer items-center justify-center gap-2 text-sm text-muted-foreground">
+                <Checkbox checked={privateLogin} onCheckedChange={setPrivateLogin} />
+                {t('webPrivateLogin')}
+              </label>
+            )}
             <Button
               type="button"
               variant={oidcOnly ? 'default' : 'outline'}
@@ -217,9 +224,10 @@ export function WebAuthGate({
               onClick={() => {
                 const currentPath = window.location.pathname + window.location.search
                 const loginUrl = '/api/v1/auth/oidc/login'
-                window.location.assign(
-                  currentPath === '/' ? loginUrl : `${loginUrl}?return_to=${encodeURIComponent(currentPath)}`,
-                )
+                const params = new URLSearchParams()
+                if (currentPath !== '/') params.set('return_to', currentPath)
+                if (privateLogin) params.set('private', 'true')
+                window.location.assign(params.size ? `${loginUrl}?${params}` : loginUrl)
               }}
             >
               {oidcOnly ? t('webSignIn') : t('webSignInOidc', { provider: oidcProviderName?.trim() || 'OIDC' })}

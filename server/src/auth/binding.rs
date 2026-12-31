@@ -158,6 +158,8 @@ impl Binding {
             super::history::End::Oidc,
             "binding",
         )?;
+        tx.execute("DELETE FROM web_browser_trust", [])
+            .map_err(database_error)?;
         tx.execute("DELETE FROM oidc_binding", [])
             .map_err(database_error)?;
         if let Some(binding) = binding {

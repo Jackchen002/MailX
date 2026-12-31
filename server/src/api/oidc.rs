@@ -15,11 +15,15 @@ use super::{api_ok, attach_session_cookie, auth_err_response, extract_client_ip}
 use crate::auth::binding::{CandidateInput, Purpose, require_local, require_main_site};
 use crate::auth::oidc::{BINDING_PREFIX, OidcAuthProvider, TokenError, sanitize_return_to};
 use crate::auth::settings::InstanceSettings;
+use crate::auth::trust::{BrowserLogin, MAX_AGE};
 use crate::auth::{
     AuthError, LocalProof, OIDC_TX_TTL_SECS, OidcTxState, ValidatedSession, extract_cookie,
     oidc_tx_cookie, oidc_tx_cookie_name, session_cookie_name,
 };
 use crate::state::AppState;
+
+const TRUST_COOKIE: &str = "__Host-mailx_browser";
+const PRIVATE_PREFIX: &str = "private.";
 
 const BIND_FAILED: &str = "/#oidc-binding-failed";
 const LOGIN_FAILED: &str = "/?auth_error=oidc_verification_failed";
@@ -28,6 +32,8 @@ const LOGIN_FAILED: &str = "/?auth_error=oidc_verification_failed";
 pub(super) struct OidcLoginQuery {
     #[serde(default)]
     return_to: Option<String>,
+    #[serde(default)]
+    private: bool,
 }
 
 fn redirect_found(location: &str) -> Response {
@@ -87,6 +93,7 @@ pub(super) async fn begin_binding(
             session,
             provider: Arc::clone(&provider),
         },
+        false,
     )
     .await
 }
@@ -100,7 +107,7 @@ pub(super) async fn login(
         return StatusCode::NOT_FOUND.into_response();
     };
     let purpose = Purpose::Login(sanitize_return_to(query.return_to.as_deref()));
-    match authorize(&state, &snapshot, provider, purpose).await {
+    match authorize(&state, &snapshot, provider, purpose, query.private).await {
         Ok(response) => response,
         Err(AuthError::OidcUnavailable) => redirect_found("/?auth_error=oidc_unavailable"),
         Err(AuthError::RevisionConflict) => redirect_found("/?auth_error=oidc_login_failed"),
@@ -113,12 +120,18 @@ async fn authorize(
     snapshot: &InstanceSettings,
     provider: &OidcAuthProvider,
     purpose: Purpose,
+    private: bool,
 ) -> Result<Response, AuthError> {
-    let request = provider
+    let mut request = provider
         .authorize(matches!(purpose, Purpose::Bind { .. }))
         .await
         .map_err(|_| AuthError::OidcUnavailable)?;
     let secure = snapshot.values.access.public_origin.starts_with("https://");
+    // The transaction stores the hash of this token, binding the choice to
+    // this login even when another tab starts a different authorization.
+    if private {
+        request.browser_token.insert_str(0, PRIVATE_PREFIX);
+    }
     let cookie = oidc_tx_cookie(&request.state, Some(&request.browser_token), secure);
     let revision = snapshot.revision;
     let (url, binding_id) = state
@@ -179,6 +192,9 @@ pub(super) async fn callback(
     }
     let secure = snapshot.values.access.public_origin.starts_with("https://");
     let browser = extract_cookie(&headers, &oidc_tx_cookie_name(&raw_state));
+    let private = browser
+        .as_deref()
+        .is_some_and(|token| token.starts_with(PRIVATE_PREFIX));
     let clear_cookie = oidc_tx_cookie(&raw_state, None, secure);
     let Ok(Some(tx)) = state
         .run_auth(move |auth| auth.consume_oidc_tx_bound(&raw_state, browser.as_deref()))
@@ -212,7 +228,11 @@ pub(super) async fn callback(
                 &state,
                 &snapshot,
                 tx,
-                cookie,
+                LoginCookies {
+                    session: cookie,
+                    previous: extract_cookie(&headers, TRUST_COOKIE),
+                    private,
+                },
                 code,
                 query.iss.as_deref(),
                 super::login_source(&headers, peer.map(|p| p.0.0), &snapshot.values.access),
@@ -294,11 +314,17 @@ async fn complete_binding(
         .await
 }
 
+struct LoginCookies {
+    session: Option<String>,
+    previous: Option<String>,
+    private: bool,
+}
+
 async fn complete_login(
     state: &AppState,
     snapshot: &InstanceSettings,
     tx: OidcTxState,
-    cookie: Option<String>,
+    cookies: LoginCookies,
     code: Option<&str>,
     issuer: Option<&str>,
     source: crate::auth::sessions::LoginSource,
@@ -319,9 +345,30 @@ async fn complete_login(
     };
     let issuer = provider.issuer().to_owned();
     let revision = snapshot.revision;
+    let secure = snapshot.values.access.public_origin.starts_with("https://");
+    let recognize = secure && state.config.oidc_only;
+    let next = if recognize && !cookies.private {
+        match crate::auth::random_url_token(32) {
+            Ok(token) => Some(token),
+            Err(_) => return redirect_found(LOGIN_FAILED),
+        }
+    } else {
+        None
+    };
+    let browser = recognize.then(|| BrowserLogin {
+        previous: cookies.previous,
+        next: next.clone(),
+    });
     let login = state
-        .run_login(cookie, move |auth, previous| {
-            let result = auth.login_oidc(&issuer, &subject, revision, &source, previous);
+        .run_login(cookies.session, move |auth, previous| {
+            let result = auth.login_oidc(
+                &issuer,
+                &subject,
+                revision,
+                &source,
+                browser.as_ref(),
+                previous,
+            );
             if matches!(result, Err(AuthError::InvalidCredentials)) {
                 auth.record_oidc_failure(&source)?;
             }
@@ -329,11 +376,22 @@ async fn complete_login(
         })
         .await;
     match login {
-        Ok(created) => attach_session_cookie(
-            redirect_found(&tx.return_to),
-            &created,
-            snapshot.values.access.public_origin.starts_with("https://"),
-        ),
+        Ok(created) => {
+            let mut response =
+                attach_session_cookie(redirect_found(&tx.return_to), &created, secure);
+            if recognize {
+                let age = if next.is_some() { MAX_AGE } else { 0 };
+                let token = next.unwrap_or_default();
+                let value = format!(
+                    "{TRUST_COOKIE}={token}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age={age}"
+                );
+                response.headers_mut().append(
+                    header::SET_COOKIE,
+                    value.parse().expect("URL-safe browser token"),
+                );
+            }
+            response
+        }
         Err(_) => redirect_found("/?auth_error=oidc_login_failed"),
     }
 }

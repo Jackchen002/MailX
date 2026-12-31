@@ -85,7 +85,7 @@ MailX ignores leading and trailing whitespace in local owner passwords during se
 
 To sign in with a local account, enter your email address and password. If two-factor authentication is on, enter the current 6-digit code from your authenticator app or an unused recovery code.
 
-Local sign-in lasts 12 hours unless you select **Stay signed in on this browser for 30 days**. This box is unchecked by default. Select it only on a trusted device. Sessions created during setup or through an identity provider (OIDC) last 12 hours. Sessions survive server restarts and expire on schedule even if you keep using MailX.
+Local sign-in lasts 12 hours unless you select **Stay signed in on this browser for 30 days**. This box is unchecked by default. Select it only on a trusted device. Setup and standard OIDC sessions last 12 hours. Sessions survive server restarts and expire on schedule even if you keep using MailX.
 
 If the workspace fails to start after you sign in, you can retry or sign out from the error page.
 
@@ -187,6 +187,10 @@ Save the icon as `brand/icon.png`. The main site serves only explicitly configur
 Sign in with your local password to change or unlink the identity. The current link stays active until you confirm the replacement. Changing or unlinking the identity signs out its OIDC sessions. By default, you can use your local password if the provider is unavailable.
 
 **Require single sign-on**. Link your identity and test sign-in in a fresh browser on the primary site. Set `MAILX_OIDC_ONLY=true` on the service and recreate the container. Startup signs out local password sessions and keeps SSO sessions. Keep your local password for sensitive actions. This mode requires a verified identity link to start.
+
+With SSO required on an HTTPS primary site, the first sign-in lasts 12 hours. Each subsequent successful sign-in from the same browser within 90 days lasts 30 days, with no automatic renewal. MailX recognizes browsers using a cookie. Clearing cookies, switching browsers or going 90 days without signing in resets the next session to 12 hours. Existing sessions keep their original deadlines.
+
+On shared devices, select **Don’t trust this device**. A successful sign-in lasts 12 hours and clears trust for this browser. Signing out alone keeps trust. To forget a browser, open **Settings → Account and security → Trusted browsers**. Sign out the active session separately to end access immediately.
 
 If SSO is unavailable or you need to change the linked identity or primary site, use SSH to restrict site access, remove the variable and run `docker compose up -d`. Sign in with your local password. After maintenance, verify SSO, restore the setting and recreate the container.
 

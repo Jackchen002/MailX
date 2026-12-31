@@ -245,6 +245,7 @@ describe('HttpMailxClient and WebAuthGate', () => {
     const assignMock = vi.fn()
     vi.stubGlobal('location', {
       ...window.location,
+      protocol: 'https:',
       pathname: '/oauth/authorize',
       search: '?client_id=demo-client&redirect_uri=https%3A%2F%2Fapp.example%2Fcb',
       assign: assignMock,
@@ -284,6 +285,9 @@ describe('HttpMailxClient and WebAuthGate', () => {
     expect(assignMock).toHaveBeenCalledWith(
       '/api/v1/auth/oidc/login?return_to=%2Foauth%2Fauthorize%3Fclient_id%3Ddemo-client%26redirect_uri%3Dhttps%253A%252F%252Fapp.example%252Fcb',
     )
+    await userEvent.click(screen.getByRole('checkbox', { name: '不信任此设备' }))
+    await userEvent.click(oidcBtn)
+    expect(assignMock).toHaveBeenLastCalledWith(expect.stringMatching(/&private=true$/))
   })
 
   it('creates, displays one-time secret for, lists, and revokes self-service MCP OAuth clients', async () => {

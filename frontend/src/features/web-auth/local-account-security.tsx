@@ -11,6 +11,7 @@ import {
   completeTotpEnable,
   disableTotp,
   fetchTotpStatus,
+  forgetBrowser,
   prepareTotpEnable,
   regenerateTotpRecoveryCodes,
   resolveWebBrandName,
@@ -51,6 +52,7 @@ export function WebSessionDetails({ session }: { session: WebSession }) {
   const [revoked, setRevoked] = useState<{ generation: number; count: number } | null>(null)
   const list = useActiveSessions(session.sessionGeneration, revision)
   const refresh = () => setRevision(n => n + 1)
+  const forget = useSessionWrite(refresh)
   const selected = target && list.items.find(item => item.id === target.id)
 
   useEffect(() => {
@@ -108,6 +110,23 @@ export function WebSessionDetails({ session }: { session: WebSession }) {
       <ActiveSessions key={session.sessionGeneration} session={session} list={list} onRefresh={refresh}
         revoked={revoked?.generation === session.sessionGeneration ? revoked.count : null}
         onRevoke={item => { setTarget(item); setRevoked(null); openAction('revoke') }} />
+      {list.browsers.length > 0 && (
+        <SettingsGroup title={t('webTrustedBrowsers')}>
+          <p className="text-sm text-muted-foreground">{t('webTrustHint')}</p>
+          {forget.error && <ErrorNotice message={t(forget.error)} />}
+          {list.browsers.map(browser => (
+            <SettingsRow key={browser.id}
+              label={[browser.browser, browser.os, browser.current && t('webCurrentSession')].filter(Boolean).join(' · ')}
+              description={new Date(browser.lastLogin * 1000).toLocaleString()}
+            >
+              <Button size="sm" variant="outline" disabled={forget.busy}
+                onClick={() => void forget.run(signal => forgetBrowser(browser.id, signal), () => session.notifyOtherTabs())}>
+                {t('webForgetBrowser')}
+              </Button>
+            </SettingsRow>
+          ))}
+        </SettingsGroup>
+      )}
       <LoginHistory key={'history-' + session.sessionGeneration} revision={revision} />
       {action && (
         <SecurityDialog

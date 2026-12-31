@@ -70,6 +70,10 @@ pub(crate) fn create_tables(tx: &Transaction<'_>) -> rusqlite::Result<()> {
         browser TEXT, os TEXT, device_type TEXT, login_ip TEXT, label TEXT,
         notified_id INTEGER NOT NULL, claim_id TEXT, claim_until INTEGER, claim_through INTEGER
     );
+    CREATE TABLE IF NOT EXISTS web_browser_trust (
+        token_hash TEXT PRIMARY KEY NOT NULL, public_id TEXT NOT NULL UNIQUE,
+        session_hash TEXT NOT NULL, browser TEXT NOT NULL, os TEXT NOT NULL, last_login INTEGER NOT NULL
+    );
     CREATE TABLE IF NOT EXISTS web_login_failure_buckets (
         id INTEGER PRIMARY KEY AUTOINCREMENT, window INTEGER NOT NULL, ip TEXT NOT NULL,
         method TEXT NOT NULL, reason TEXT NOT NULL, browser TEXT, os TEXT,
@@ -275,6 +279,10 @@ impl AuthStore {
             ).map_err(database_error)?;
             let hashes = stmt.query_map(params![now, session.session_hash, selected], |r| r.get(0))
                 .map_err(database_error)?.collect::<rusqlite::Result<HashSet<String>>>().map_err(database_error)?;
+            tx.execute(
+                "DELETE FROM web_browser_trust WHERE session_hash<>?1 AND (?2 IS NULL OR session_hash=?2)",
+                params![session.session_hash, selected],
+            ).map_err(database_error)?;
             record_audit_tx(tx, "other_sessions_revoked", &serde_json::json!({"count":hashes.len()}).to_string())?;
             Ok(hashes)
         })?;

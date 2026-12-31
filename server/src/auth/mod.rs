@@ -6,6 +6,7 @@ pub(crate) mod history;
 mod local;
 mod secrets;
 pub(crate) mod sessions;
+pub(crate) mod trust;
 pub(crate) use local::LocalProof;
 use sessions::LoginSource;
 pub mod mcp_oauth;
@@ -621,6 +622,7 @@ impl AuthStore {
         subject: &str,
         revision: u32,
         source: &LoginSource,
+        browser: Option<&trust::BrowserLogin>,
         previous_cookie: Option<&str>,
     ) -> Result<CreatedSession, AuthError> {
         let mut conn = self.lock_conn()?;
@@ -656,14 +658,19 @@ impl AuthStore {
             )
             .map_err(|e| AuthError::Internal(e.to_string()))?;
         }
-        let session = Self::issue_login(
-            &tx,
-            "oidc",
-            now,
-            now + SESSION_TTL_SECS,
-            "oidc_login",
-            source,
-        )?;
+        let trusted = match browser {
+            Some(browser) => browser.consume(&tx, now)?,
+            None => false,
+        };
+        let ttl = if trusted {
+            REMEMBERED_SESSION_TTL_SECS
+        } else {
+            SESSION_TTL_SECS
+        };
+        let session = Self::issue_login(&tx, "oidc", now, now + ttl, "oidc_login", source)?;
+        if let Some(browser) = browser {
+            browser.remember(&tx, now, source, &session)?;
+        }
         tx.commit()
             .map_err(|e| AuthError::Internal(e.to_string()))?;
         if previous_cookie.is_some() {
@@ -1106,6 +1113,8 @@ impl AuthStore {
             [now],
         )
         .map_err(|e| e.to_string())?;
+        tx.execute("DELETE FROM web_browser_trust", [])
+            .map_err(|e| e.to_string())?;
         tx.execute("DELETE FROM login_rate_limits", [])
             .map_err(|e| e.to_string())?;
         let settings = self.reset_owner_settings(&tx).map_err(|e| e.message())?;
@@ -1934,7 +1943,7 @@ mod tests {
         let subject = "owner|id";
         assert_eq!(
             store
-                .login_oidc(issuer, subject, 0, &LoginSource::default(), None)
+                .login_oidc(issuer, subject, 0, &LoginSource::default(), None, None)
                 .unwrap_err(),
             AuthError::InvalidCredentials
         );
@@ -1961,6 +1970,7 @@ mod tests {
                         sub,
                         0,
                         &LoginSource::default(),
+                        None,
                         Some(&local.cookie_value)
                     )
                     .unwrap_err(),
@@ -1979,6 +1989,7 @@ mod tests {
                 subject,
                 0,
                 &LoginSource::default(),
+                None,
                 Some(&local.cookie_value),
             )
             .unwrap();
@@ -2082,6 +2093,7 @@ mod tests {
                 "owner",
                 0,
                 &LoginSource::default(),
+                None,
                 None,
             )
             .unwrap();
