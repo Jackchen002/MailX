@@ -32,7 +32,7 @@ MailX Server 为个人单用户工作台提供自托管服务。主人可使用�
 
 登录时精确匹配已绑定的 `issuer` 和 `subject`。登录页在主站提供相应按钮，本地密码始终可用。更换或解除绑定会撤销原 OIDC 会话并清理进行中的授权事务。
 
-主站用 `HttpOnly`、`SameSite=Lax` 的 Cookie 标识认证库中的可撤销会话，HTTP 和 HTTPS 会话分别使用独立的 Cookie 名称。HTTPS 启用 `Secure`，同一主机试用 HTTPS 时仍可通过原 HTTP 页面撤销。初始化、普通 OIDC 登录和普通本地登录的会话有效期为 12 小时。HTTPS 纯 SSO 在验证绑定成功后轮换独立的 `__Host-mailx_browser` Cookie（Secure、HttpOnly、SameSite=Lax）。认证库的 `web_browser_trust` 只保存令牌摘要、公开 ID、关联会话摘要、浏览器与系统类别、上次登录时间。90 天内命中时签发固定 30 天会话。登录请求 `private=true` 绑定到本次 OIDC 事务，成功后清除信任，仅签发 12 小时会话。识别令牌不能用来登录。本地登录时勾选「在此浏览器保持登录 30 天」（默认不勾选）才签发 30 天会话。到期时间在签发时固定，访问不会续期，服务重启后有效会话仍可用。核心就绪后，业务请求可访问同一工作台。浏览器 Web 登录、邮箱供应商授权与远程 MCP 授权各自使用独立凭据。
+主站用 `HttpOnly`、`SameSite=Lax` 的 Cookie 标识认证库中的可撤销会话，HTTP 和 HTTPS 会话分别使用独立的 Cookie 名称。HTTPS 启用 `Secure`，同一主机试用 HTTPS 时仍可通过原 HTTP 页面撤销。初始化、OIDC 登录和普通本地登录的会话有效期为 12 小时。本地登录时勾选「在此浏览器保持登录 30 天」（默认不勾选）才签发 30 天会话。到期时间在签发时固定，访问不会续期，服务重启后有效会话仍可用。核心就绪后，业务请求可访问同一工作台。浏览器 Web 登录、邮箱供应商授权与远程 MCP 授权各自使用独立凭据。
 
 ### 服务端设置
 
@@ -43,10 +43,6 @@ MailX Server 为个人单用户工作台提供自托管服务。主人可使用�
 ### 本地认证与会话接口
 
 `GET /api/v1/auth/session` 在登录后返回 `owner`（邮箱、显示名和 TOTP 状态）、`instanceId`、`loginMethod`（`local` 或 `oidc`）、`expiresAt`（Unix 秒）和 `csrfToken`。匿名请求的这些字段为 `null`。浏览器按实例标识保存引导进度。下列 POST 均校验请求来源，登录后的安全操作还要求有效会话和匹配的 `X-CSRF-Token`。两种登录方式共用本地凭据复验。
-
-`GET /api/v1/auth/sessions` 的 `trustedBrowsers` 返回未过期的浏览器信任记录。经会话和 CSRF 校验的 `POST /api/v1/auth/trusted-browsers/{id}/forget` 按公开 ID 删除信任，不改变当前会话期限。退出其他会话时一并撤销对应信任。更换绑定、重置账号或修改登录因素会清除信任。
-
-`MAILX_OIDC_ONLY` 默认为 `false`。启用时启动要求已有主人和已验证的 OIDC 绑定，并清理本地登录会话。会话响应的 `oidcOnly` 表示实例策略，`oidcEnabled` 表示当前地址能否发起统一登录。纯 SSO 模式下 `POST /api/v1/auth/local/login` 返回 403（`local_login_disabled`），本地凭据复验及远程 MCP 授权方式保持不变。
 
 | POST 路径（相对 `/api/v1/auth`） | 请求体 | 行为 |
 | --- | --- | --- |
@@ -89,7 +85,7 @@ Web 端的备注、单独退出和批量退出请求限时 10 秒。网络中断
 
 若状态为 `registered` 或 `initialized` 且主人邮箱归一化后相同，则返回 `3`，不比较或更新密码，不写配置、审计或会话。邮箱不匹配、配置错误、锁冲突或实例异常返回 `1`，参数用法错误返回 `2`。无主人时才生成所需的随机密码并计算密码摘要。注册在同一 `IMMEDIATE` 事务内复核主人和空凭据库，写入主人、`registered` 状态、可选的主站与可信代理以及 `cli_init_owner` 审计。提交成功返回 `0`，仅此时输出生成的密码。默认关闭 TOTP，OIDC 由主人登录后在网页绑定。
 
-`recover-access` 需要停机并持有实例锁。三个维护命令均校验已有邮件库的有效快照及迁移记录。恢复访问时指定 HTTP 回环地址，在同一事务中清除额外来源与可信代理、暂停 OIDC 绑定、撤销 OIDC 会话和进行中的授权、关闭远程 MCP 并废止内置 OAuth 授权码与令牌。详见[恢复工作台访问地址](../guides/zh-CN/self-hosting.md#恢复工作台访问地址)。
+`recover-access` 需要停机并持有实例锁。三个维护命令均校验已有邮件库的有效快照及迁移记录。恢复访问时指定 HTTP 回环地址，在同一事务中清除额外来源与可信代理、暂停 OIDC 绑定、撤销 OIDC 会话和进行中的授权、关闭远程 MCP 并废止内置 OAuth 授权码与令牌。详见[恢复工作台访问地址](../guides/zh-CN/self-hosting-maintenance.md#恢复工作台访问地址)。
 
 ### 局域网 HTTP 与浏览器能力
 
@@ -136,7 +132,7 @@ MIME 内容经过净化后，由 `bind_resources_with_prefix` 在服务端重写
 
 外部模式用已绑定身份的发行方发布发现信息，验证访问令牌的用途、签名或内省结果、精确主体、受众和时效。仅复用 Discovery 与 JWKS 缓存。每个请求重新检查授权。外部模式的事件流每十秒复查配置，不透明令牌同时重新内省，验证超时即断开。到期、撤销、停用工具或传输、变更主站与可信代理时会终止相应流。详见 [MCP 契约](../contracts/mcp.md#5-远程扩展边界)。
 
-Web 连接支持设备码的邮箱时使用 RFC 8628。在供应商官网完成设备授权后，服务端轮询并保存邮箱凭据。目前 Microsoft 个人邮箱预设支持这条路径。 Personal Graph device grants use /consumers for both issuance and polling. Work Graph grants, browser sign-in and saved refresh policies retain /common.
+Web 连接支持设备码的邮箱时使用 RFC 8628。在供应商官网完成设备授权后，服务端轮询并保存邮箱凭据。目前 Microsoft 个人邮箱预设支持这条路径。
 
 ## 实例开关与出站策略
 
