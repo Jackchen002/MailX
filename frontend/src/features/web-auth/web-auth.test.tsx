@@ -275,7 +275,8 @@ describe('HttpMailxClient and WebAuthGate', () => {
       </WebAuthGate>,
     )
 
-    const oidcBtn = await screen.findByRole('button', { name: /Acme SSO/i })
+    const oidcBtn = await screen.findByRole('button', { name: '登录' })
+    expect(screen.queryByText('登录以同步邮箱配置并安全访问网页版工作台')).toBeNull()
     expect(document.querySelector('input[type="password"]')).toBeNull()
     expect(assignMock).not.toHaveBeenCalled()
     await userEvent.click(oidcBtn)

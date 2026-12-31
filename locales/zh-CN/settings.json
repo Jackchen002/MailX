@@ -1596,6 +1596,7 @@
   "templatesCcPreview": "抄送：{{names}}",
   "templatesBccPreview": "密送：{{names}}",
   "templatesRecipientsMore": "{{names}} 等 {{count}} 人",
+  "webSignIn": "登录",
   "webSignInSubtitle": "登录以同步邮箱配置并安全访问网页版工作台",
   "webSignInOidc": "使用 {{provider}} 登录",
   "webSignInSeparator": "或",

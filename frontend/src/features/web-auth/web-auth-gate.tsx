@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { setPendingWebPostSetupOnboarding } from '@/features/onboarding/onboarding-storage'
+import { cn } from '@/lib/utils'
 import { randomUuid } from '@/lib/uuid'
 import { HistoryAlertContext, type HistoryAlertTarget, WebInstanceSecurityContext, WebSessionContext } from './web-instance-security-context'
 import {
@@ -149,20 +150,25 @@ export function WebAuthGate({
       <WebAuthControls recordPreauth />
       <div
         data-slot="web-auth-card"
-        className="my-auto flex w-full max-w-sm flex-col gap-5 rounded-2xl bg-card p-6 shadow-sm ring-1 ring-foreground/10 sm:p-7"
+        className={cn(
+          'my-auto flex w-full flex-col rounded-2xl bg-card shadow-sm ring-1 ring-foreground/10',
+          oidcOnly ? 'max-w-lg gap-9 px-8 py-10 sm:p-12' : 'max-w-sm gap-5 p-6 sm:p-7',
+        )}
       >
         <div data-slot="web-auth-brand" className="flex flex-col items-center gap-2 text-center">
           <WebBrandMark
             branding={branding}
-            width={44}
-            height={44}
-            className="size-11 rounded-[10px] select-none drop-shadow-xs"
+            width={oidcOnly ? 80 : 44}
+            height={oidcOnly ? 80 : 44}
+            className={cn('select-none drop-shadow-xs', oidcOnly ? 'size-20 rounded-2xl' : 'size-11 rounded-[10px]')}
           />
           <div className="flex flex-col gap-1">
-            <h1 className="text-xl font-semibold tracking-tight">{resolveWebBrandName(branding)}</h1>
-            <p className="text-xs text-muted-foreground wrap-anywhere">
-              {confirmLogin ? t('webServer.confirmLogin', { origin: window.location.origin }) : t('webSignInSubtitle')}
-            </p>
+            <h1 className={cn('font-semibold tracking-tight', oidcOnly ? 'mt-2 text-3xl' : 'text-xl')}>{resolveWebBrandName(branding)}</h1>
+            {(!oidcOnly || confirmLogin) && (
+              <p className="text-xs text-muted-foreground wrap-anywhere">
+                {confirmLogin ? t('webServer.confirmLogin', { origin: window.location.origin }) : t('webSignInSubtitle')}
+              </p>
+            )}
           </div>
         </div>
 
@@ -207,7 +213,7 @@ export function WebAuthGate({
             <Button
               type="button"
               variant={oidcOnly ? 'default' : 'outline'}
-              className="h-auto min-h-7 w-full whitespace-normal wrap-anywhere"
+              className={oidcOnly ? 'h-12 w-full rounded-xl text-base' : 'h-auto min-h-7 w-full whitespace-normal wrap-anywhere'}
               onClick={() => {
                 const currentPath = window.location.pathname + window.location.search
                 const loginUrl = '/api/v1/auth/oidc/login'
@@ -216,7 +222,7 @@ export function WebAuthGate({
                 )
               }}
             >
-              {t('webSignInOidc', { provider: oidcProviderName?.trim() || 'OIDC' })}
+              {oidcOnly ? t('webSignIn') : t('webSignInOidc', { provider: oidcProviderName?.trim() || 'OIDC' })}
             </Button>
           </>
         )}
