@@ -90,6 +90,7 @@ export interface AuthSessionResponse {
   branding?: WebBrandingMetadata | null
   authenticated: boolean
   oidcEnabled: boolean
+  oidcOnly?: boolean
   confirmationOnly?: boolean
   oidcProviderName?: string | null
   setupRequired: boolean

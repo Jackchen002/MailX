@@ -112,7 +112,8 @@ export function WebAuthGate({
     )
   }
 
-  const { oidcEnabled, oidcProviderName, setupRequired, branding } = session
+  const { oidcEnabled, oidcOnly, oidcProviderName, setupRequired, branding } = session
+  const showOidc = oidcEnabled && !confirmLogin
 
   if (setupRequired || setupCodes) {
     return (
@@ -170,37 +171,42 @@ export function WebAuthGate({
         {error && <ErrorNotice message={t(error)} />}
         {!error && oidcBindingReturn() && <ErrorNotice message={t('webOidc.sessionLost')} />}
 
-        <LocalLoginForm
-          key={confirmLogin ? 'confirmation' : 'login'}
-          onSubmit={() => {
-            setAuthError(null)
-            if (!confirmLogin) return
-            const rotationId = randomUuid()
-            notifyOtherTabs({ rotationId, event: 'rotation-started' })
-            return rotationId
-          }}
-          onFailed={rotationId => notifyOtherTabs({ rotationId, event: 'refresh' })}
-          onSignedIn={(next, rotationId) => {
-            setConfirmLogin(false)
-            updateSession(next, rotationId ? { rotationId, event: 'refresh' } : 'refresh')
-          }}
-          onCancel={confirmLogin && !session.confirmationOnly ? () => {
-            leaveAccessConfirmation()
-            setConfirmLogin(false)
-            setAuthError(null)
-          } : undefined}
-        />
+        {!oidcOnly && (
+          <LocalLoginForm
+            key={confirmLogin ? 'confirmation' : 'login'}
+            onSubmit={() => {
+              setAuthError(null)
+              if (!confirmLogin) return
+              const rotationId = randomUuid()
+              notifyOtherTabs({ rotationId, event: 'rotation-started' })
+              return rotationId
+            }}
+            onFailed={rotationId => notifyOtherTabs({ rotationId, event: 'refresh' })}
+            onSignedIn={(next, rotationId) => {
+              setConfirmLogin(false)
+              updateSession(next, rotationId ? { rotationId, event: 'refresh' } : 'refresh')
+            }}
+            onCancel={confirmLogin && !session.confirmationOnly ? () => {
+              leaveAccessConfirmation()
+              setConfirmLogin(false)
+              setAuthError(null)
+            } : undefined}
+          />
+        )}
 
-        {oidcEnabled && !confirmLogin && (
+        {oidcOnly && !showOidc && !error && <ErrorNotice message={t('webOidc.unavailable')} />}
+        {showOidc && (
           <>
-            <div className="flex items-center gap-2 text-xs text-muted-foreground">
-              <div className="h-px flex-1 bg-border" />
-              <span>{t('webSignInSeparator')}</span>
-              <div className="h-px flex-1 bg-border" />
-            </div>
+            {!oidcOnly && (
+              <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                <div className="h-px flex-1 bg-border" />
+                <span>{t('webSignInSeparator')}</span>
+                <div className="h-px flex-1 bg-border" />
+              </div>
+            )}
             <Button
               type="button"
-              variant="outline"
+              variant={oidcOnly ? 'default' : 'outline'}
               className="h-auto min-h-7 w-full whitespace-normal wrap-anywhere"
               onClick={() => {
                 const currentPath = window.location.pathname + window.location.search

@@ -147,6 +147,7 @@ pub struct AuthSessionResponse {
     pub expires_at: Option<i64>,
     pub authenticated: bool,
     pub oidc_enabled: bool,
+    pub oidc_only: bool,
     pub confirmation_only: bool,
     pub oidc_provider_name: Option<String>,
     pub setup_required: bool,
@@ -190,6 +191,7 @@ pub(crate) struct OidcTxState {
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum AuthError {
+    LocalLoginDisabled,
     SetupUnavailable,
     RevisionConflict,
     SessionUnavailable,
@@ -209,6 +211,7 @@ pub enum AuthError {
 impl AuthError {
     pub fn code(&self) -> &'static str {
         match self {
+            Self::LocalLoginDisabled => "local_login_disabled",
             Self::SetupUnavailable => "setup_unavailable",
             Self::RevisionConflict => "revision_conflict",
             Self::SessionUnavailable => "session_unavailable",
@@ -227,6 +230,7 @@ impl AuthError {
 
     pub fn message(&self) -> String {
         match self {
+            Self::LocalLoginDisabled => "Sign in with the identity provider.".into(),
             Self::SetupUnavailable => "Owner registration is unavailable.".to_owned(),
             Self::OidcUnavailable => "The identity provider could not be verified.".into(),
             Self::SessionUnavailable => "The selected session is no longer available.".into(),
@@ -372,6 +376,13 @@ impl AuthStore {
         let conn = self.lock_conn().map_err(|e| e.message())?;
         self.check_core_ready(&conn)?;
         sessions::check_storage(&conn).map_err(|err| format!("check session storage: {err}"))?;
+        Ok(())
+    }
+
+    pub(crate) fn revoke_local_sessions(&self) -> Result<(), AuthError> {
+        self.lock_conn()?
+            .execute("DELETE FROM sessions WHERE login_method = 'local'", [])
+            .map_err(database_error)?;
         Ok(())
     }
 

@@ -11,6 +11,7 @@ use crate::env_loader::collect_process_env;
 
 #[derive(Clone, Debug)]
 pub struct ServerConfig {
+    pub oidc_only: bool,
     pub bind_addr: SocketAddr,
     pub body_bind_addr: SocketAddr,
     pub body_origin: String,
@@ -173,6 +174,11 @@ impl ServerConfig {
                 .filter(|v| !v.is_empty())
         };
 
+        let oidc_only = get("MAILX_OIDC_ONLY")
+            .map(|value| value.trim().parse::<bool>())
+            .transpose()
+            .map_err(|_| "MAILX_OIDC_ONLY must be true or false")?
+            .unwrap_or(false);
         let bind_addr = parse_bind_addr(get("MAILX_BIND").as_deref(), "MAILX_BIND", 8080)?;
         let raw_body_bind = get_trimmed("MAILX_BODY_BIND");
         let body_bind_addr = parse_bind_addr(raw_body_bind.as_deref(), "MAILX_BODY_BIND", 8081)?;
@@ -204,6 +210,7 @@ impl ServerConfig {
         let master_key = MasterKeySource::from_lookup(&get)?;
 
         Ok(Self {
+            oidc_only,
             bind_addr,
             body_bind_addr,
             body_origin,

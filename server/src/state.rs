@@ -105,6 +105,13 @@ impl AppState {
         let registered = auth
             .has_owner()
             .map_err(|e| format!("check owner credentials: {}", e.message()))?;
+        if config.oidc_only {
+            if !registered || settings.provider.is_none() {
+                return Err("MAILX_OIDC_ONLY requires a verified OIDC binding".into());
+            }
+            auth.revoke_local_sessions()
+                .map_err(|e| format!("revoke local sessions: {}", e.message()))?;
+        }
         let config = Arc::new(config);
         let lifecycle = Lifecycle::new(instance.mail_dir, instance.vault);
         let state = Arc::new(Self {

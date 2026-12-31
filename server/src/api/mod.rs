@@ -635,7 +635,9 @@ pub(crate) fn auth_err_response(err: AuthError) -> Response {
             StatusCode::UNAUTHORIZED
         }
         AuthError::TotpRequired => StatusCode::UNAUTHORIZED,
-        AuthError::CsrfInvalid | AuthError::InvalidPrepareToken => StatusCode::FORBIDDEN,
+        AuthError::LocalLoginDisabled | AuthError::CsrfInvalid | AuthError::InvalidPrepareToken => {
+            StatusCode::FORBIDDEN
+        }
         AuthError::SetupUnavailable
         | AuthError::RevisionConflict
         | AuthError::SessionUnavailable => StatusCode::CONFLICT,
@@ -733,6 +735,7 @@ async fn build_session_dto(
         authenticated: session.is_some(),
         expires_at: session.map(|s| s.expires_at),
         oidc_enabled: provider.is_some(),
+        oidc_only: state.config.oidc_only,
         confirmation_only: !access.accepts(headers, peer),
         oidc_provider_name: provider.map(|c| c.client.provider_name.clone()),
         setup_required,
@@ -1014,6 +1017,9 @@ async fn auth_local_login(
     headers: HeaderMap,
     Json(req): Json<LocalLoginRequest>,
 ) -> Response {
+    if state.config.oidc_only {
+        return auth_err_response(AuthError::LocalLoginDisabled);
+    }
     let snapshot = state.settings();
     let access = snapshot.access_for(&headers);
     if let Err(e) = verify_csrf_and_origin(&Method::POST, &headers, access, None) {

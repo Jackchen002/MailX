@@ -184,7 +184,11 @@ Save the icon as `brand/icon.png`. The main site serves only explicitly configur
 3. Enter the issuer, client ID, display name and scopes (default `openid profile email`). Enter the client secret for a confidential client or leave it blank for a public client. Verify your local password and second factor if enabled, then sign in with your provider.
 4. Return to the same browser within five minutes. Check the issuer and subject before confirming. On your next visit to the primary site, use your local password or the provider button. Only the linked subject can sign in through that provider, even if another identity has the same email address.
 
-Sign in with your local password to change or unlink the identity. The current link stays active until you confirm the replacement. Changing or unlinking the identity signs out its OIDC sessions. You can always use your local password if the provider is unavailable.
+Sign in with your local password to change or unlink the identity. The current link stays active until you confirm the replacement. Changing or unlinking the identity signs out its OIDC sessions. By default, you can use your local password if the provider is unavailable.
+
+**Require single sign-on**. Link your identity and test sign-in in a fresh browser on the primary site. Set `MAILX_OIDC_ONLY=true` on the service and recreate the container. Startup signs out local password sessions and keeps SSO sessions. Keep your local password for sensitive actions. This mode requires a verified identity link to start.
+
+If SSO is unavailable or you need to change the linked identity or primary site, use SSH to restrict site access, remove the variable and run `docker compose up -d`. Sign in with your local password. After maintenance, verify SSO, restore the setting and recreate the container.
 
 ### Enable remote MCP
 

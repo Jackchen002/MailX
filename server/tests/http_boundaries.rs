@@ -1966,6 +1966,41 @@ async fn mcp_consent_uses_the_authenticated_owner_from_the_session() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn oidc_only_requires_a_verified_binding() {
+    let harness = Harness::with_oidc_provider();
+    setup_owner(&harness).await;
+    let (_data, mut config) = harness.stop().await;
+    config.oidc_only = true;
+    let err = AppState::new(config).err().unwrap();
+    assert!(err.contains("MAILX_OIDC_ONLY"));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn oidc_only_revokes_local_sessions_and_allows_operator_recovery() {
+    let (harness, local) = Harness::with_bound_owner().await;
+    let (oidc, _) = harness.oidc_browser(json!({})).await;
+    let (data, mut config) = harness.stop().await;
+    config.oidc_only = true;
+    let harness = Harness::open(data, config);
+    let session = "/api/v1/auth/session";
+    let anon = harness.auth_data(get(session, Some(&local))).await;
+    assert_eq!(anon["authenticated"], false);
+    assert_eq!(anon["oidcOnly"], true);
+    assert_eq!(anon["oidcEnabled"], true);
+    let active = harness.auth_data(get(session, Some(&oidc))).await;
+    assert_eq!(active["loginMethod"], "oidc");
+    let denied = harness.send(login(json!({}))).await;
+    assert_eq!(denied.status(), StatusCode::FORBIDDEN);
+
+    let (data, mut config) = harness.stop().await;
+    config.oidc_only = false;
+    let harness = Harness::open(data, config);
+    let (_, restored) = harness.issued_session(login(json!({}))).await;
+    assert_eq!(restored["loginMethod"], "local");
+    assert!(harness.state.shutdown().await);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn web_oidc_binding_does_not_grant_tool_access_and_owner_pat_is_revocable() {
     let (harness, registered) = Harness::with_bound_owner().await;
     let (owner, dto) = harness.issued_session(login(json!({}))).await;

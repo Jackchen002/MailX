@@ -257,6 +257,7 @@ describe('HttpMailxClient and WebAuthGate', () => {
           data: {
             authenticated: false,
             oidcEnabled: true,
+            oidcOnly: true,
             oidcProviderName: 'Acme SSO',
             setupRequired: false,
             owner: null, instanceId: null, loginMethod: null,
@@ -275,6 +276,7 @@ describe('HttpMailxClient and WebAuthGate', () => {
     )
 
     const oidcBtn = await screen.findByRole('button', { name: /Acme SSO/i })
+    expect(document.querySelector('input[type="password"]')).toBeNull()
     expect(assignMock).not.toHaveBeenCalled()
     await userEvent.click(oidcBtn)
 

@@ -44,6 +44,8 @@ MailX Server 为个人单用户工作台提供自托管服务。主人可使用�
 
 `GET /api/v1/auth/session` 在登录后返回 `owner`（邮箱、显示名和 TOTP 状态）、`instanceId`、`loginMethod`（`local` 或 `oidc`）、`expiresAt`（Unix 秒）和 `csrfToken`。匿名请求的这些字段为 `null`。浏览器按实例标识保存引导进度。下列 POST 均校验请求来源，登录后的安全操作还要求有效会话和匹配的 `X-CSRF-Token`。两种登录方式共用本地凭据复验。
 
+`MAILX_OIDC_ONLY` 默认为 `false`。启用时启动要求已有主人和已验证的 OIDC 绑定，并清理本地登录会话。会话响应的 `oidcOnly` 表示实例策略，`oidcEnabled` 表示当前地址能否发起统一登录。纯 SSO 模式下 `POST /api/v1/auth/local/login` 返回 403（`local_login_disabled`），本地凭据复验及远程 MCP 授权方式保持不变。
+
 | POST 路径（相对 `/api/v1/auth`） | 请求体 | 行为 |
 | --- | --- | --- |
 | `/local/setup/prepare` → `/local/setup/complete` | `{email, displayName?, password}` → `{prepareToken, totpCode}` | 默认引导流程，先准备二维码，验证新密钥的动态验证码后注册主人。 |
